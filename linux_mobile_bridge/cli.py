@@ -1,0 +1,274 @@
+"""Command line interface: doctor, devices, info, report."""
+
+import argparse
+import json
+import os
+import shutil
+import sys
+
+from . import __version__, parsers, redact
+from .i18n import LANGUAGES, t
+from .runner import FakeRunner, NotAllowlisted, Runner, RunnerError, ToolMissing  # noqa: F401
+from .safety import SafetyError
+
+TOOLS = ["adb", "fastboot", "idevice_id", "ideviceinfo", "idevicename"]
+
+# Package names per distribution family (Debian/Ubuntu, Fedora, Arch).
+PACKAGES = {
+    "adb": {"Debian/Ubuntu": "adb", "Fedora": "android-tools", "Arch": "android-tools"},
+    "fastboot": {"Debian/Ubuntu": "fastboot", "Fedora": "android-tools", "Arch": "android-tools"},
+    "libimobiledevice": {"Debian/Ubuntu": "libimobiledevice-utils",
+                         "Fedora": "libimobiledevice-utils", "Arch": "libimobiledevice"},
+}
+_TOOL_PACKAGE = {"adb": "adb", "fastboot": "fastboot", "idevice_id": "libimobiledevice",
+                 "ideviceinfo": "libimobiledevice", "idevicename": "libimobiledevice"}
+
+DEMO_DEVICES = [
+    {"id": "FAKE-ANDROID-0001", "platform": "android", "name": "FAKE Android (demo)",
+     "model": "FAKE-Phone", "state": "device"},
+    {"id": "FAKE-IPHONE-0002", "platform": "ios", "name": "FAKE iPhone (demo)",
+     "model": "FAKE-iPhone", "state": "paired"},
+]
+
+_ANDROID_FIELDS = {
+    "ro.product.manufacturer": "manufacturer", "ro.product.model": "model",
+    "ro.product.brand": "brand", "ro.build.version.release": "android_version",
+    "ro.build.version.sdk": "sdk", "ro.build.id": "build_id",
+    "ro.product.cpu.abi": "cpu_abi", "ro.serialno": "serial",
+}
+_IOS_FIELDS = ["DeviceName", "ProductType", "ProductVersion", "BuildVersion",
+               "DeviceClass", "CPUArchitecture", "HardwareModel", "SerialNumber",
+               "UniqueDeviceID"]
+
+
+class CliError(Exception):
+    def __init__(self, key, code=1, **kw):
+        Exception.__init__(self, key)
+        self.key, self.code, self.kw = key, code, kw
+
+
+def default_lang():
+    return "es" if os.environ.get("LANG", "").lower().startswith("es") else "en"
+
+
+def collect_devices(runner):
+    """Return (devices, missing_tools) using adb and libimobiledevice."""
+    devices, missing = [], []
+    try:
+        res = runner.run("adb", ["devices", "-l"])
+        for d in parsers.parse_adb_devices(res.stdout):
+            devices.append({"id": d["id"], "platform": "android",
+                            "name": d["model"] or d["device"] or d["id"],
+                            "model": d["model"] or "", "state": d["state"]})
+    except ToolMissing:
+        missing.append("adb")
+    try:
+        res = runner.run("idevice_id", ["-l"])
+        for udid in parsers.parse_idevice_id(res.stdout):
+            name = ""
+            try:
+                r = runner.run("idevicename", ["-u", udid])
+                name = r.stdout.strip() if r.ok else ""
+            except ToolMissing:
+                pass
+            devices.append({"id": udid, "platform": "ios", "name": name or "iPhone",
+                            "model": "", "state": "paired"})
+    except ToolMissing:
+        missing.append("idevice_id")
+    return devices, missing
+
+
+def find_device(devices, query):
+    q = query.lower()
+    exact = [d for d in devices if q in (d["id"].lower(), d["name"].lower(), d["model"].lower())]
+    found = exact or ([d for d in devices if len(q) >= 4 and d["id"].lower().endswith(q)])
+    if not found:
+        raise CliError("device_not_found", device=query)
+    if len(found) > 1:
+        raise CliError("device_ambiguous", device=query)
+    return found[0]
+
+
+def gather_info(runner, device):
+    """Read-only facts about one device."""
+    data = {"platform": device["platform"], "id": device["id"], "state": device["state"]}
+    if device["platform"] == "android":
+        props = parsers.parse_getprop(runner.run("adb", ["-s", device["id"], "shell", "getprop"]).stdout)
+        for prop, label in _ANDROID_FIELDS.items():
+            if prop in props:
+                data[label] = props[prop]
+        batt = runner.run("adb", ["-s", device["id"], "shell", "dumpsys", "battery"])
+        data["battery"] = parsers.parse_battery(batt.stdout)
+    else:
+        res = runner.run("ideviceinfo", ["-u", device["id"], "-x"])
+        plist = parsers.parse_ideviceinfo(res.stdout)
+        for key in _IOS_FIELDS:
+            if key in plist:
+                data[key] = plist[key]
+    return data
+
+
+def _mask_info(data):
+    out = dict(data)
+    for key in list(out):
+        if key in ("id", "serial", "SerialNumber", "UniqueDeviceID"):
+            out[key] = redact.mask_id(out[key])
+    return out
+
+
+def _format_table(rows, headers):
+    widths = [max(len(str(x)) for x in col) for col in zip(headers, *rows)]
+    lines = ["  ".join(str(c).ljust(w) for c, w in zip(r, widths)).rstrip() for r in [headers] + rows]
+    return "\n".join(lines)
+
+
+def _format_info(data, indent=""):
+    lines = []
+    for k, v in data.items():
+        if isinstance(v, dict):
+            lines.append("%s%s:" % (indent, k))
+            lines.append(_format_info(v, indent + "  "))
+        else:
+            lines.append("%s%s: %s" % (indent, k, v))
+    return "\n".join(lines)
+
+
+def cmd_doctor(args, ctx):
+    lang, out = ctx["lang"], ctx["out"]
+    which = ctx["which"]
+    result = {name: bool(which(name)) for name in TOOLS}
+    missing_pkgs = sorted({_TOOL_PACKAGE[n] for n, ok in result.items() if not ok})
+    if args.json:
+        out(json.dumps({"tools": result, "missing_packages": {
+            p: PACKAGES[p] for p in missing_pkgs}}, indent=2, sort_keys=True))
+        return 0
+    out(t(lang, "doctor_title"))
+    for name, ok in result.items():
+        out("  %-12s %s" % (name, t(lang, "doctor_found" if ok else "doctor_missing")))
+    if not missing_pkgs:
+        out(t(lang, "doctor_all_ok"))
+    for distro in ("Debian/Ubuntu", "Fedora", "Arch"):
+        if missing_pkgs:
+            pk = sorted({PACKAGES[p][distro] for p in missing_pkgs})
+            out(t(lang, "doctor_install", distro=distro, packages=" ".join(pk)))
+    return 0
+
+
+def cmd_devices(args, ctx):
+    lang, out = ctx["lang"], ctx["out"]
+    if args.demo:
+        devices, missing = [dict(d) for d in DEMO_DEVICES], []
+    else:
+        devices, missing = collect_devices(ctx["runner"])
+    shown = []
+    for d in devices:
+        d = dict(d)
+        if not args.show_ids:
+            d["id"] = redact.mask_id(d["id"])
+        shown.append(d)
+    if args.json:
+        out(json.dumps({"demo": bool(args.demo), "devices": shown}, indent=2, sort_keys=True))
+        return 0
+    if args.demo:
+        out(t(lang, "demo_banner"))
+    if shown:
+        headers = [t(lang, k) for k in ("col_id", "col_platform", "col_name", "col_state")]
+        out(_format_table([[d["id"], d["platform"], d["name"], d["state"]] for d in shown], headers))
+    else:
+        out(t(lang, "no_devices"))
+    for tool in missing:
+        ctx["err"](t(lang, "tool_missing", tool=tool))
+    return 0 if (shown or len(missing) < 2) else 1
+
+
+def _resolve(args, ctx):
+    devices, missing = collect_devices(ctx["runner"])
+    if len(missing) == 2 and not devices:
+        raise CliError("no_tools")
+    return find_device(devices, args.device)
+
+
+def cmd_info(args, ctx):
+    device = _resolve(args, ctx)
+    data = gather_info(ctx["runner"], device)
+    if not args.show_ids:
+        data = _mask_info(data)
+    ctx["out"](json.dumps(data, indent=2, sort_keys=True, default=str) if args.json
+               else _format_info(data))
+    return 0
+
+
+def cmd_report(args, ctx):
+    lang, out = ctx["lang"], ctx["out"]
+    device = _resolve(args, ctx)
+    data = gather_info(ctx["runner"], device)
+    if not args.unredacted:
+        known = [device["id"], data.get("serial"), data.get("SerialNumber")]
+        data = redact.redact_data(data, [k for k in known if k])
+        data["id"] = redact.mask_id(device["id"])
+    report = {"tool": "linux-mobile-bridge " + __version__, "redacted": not args.unredacted,
+              "device": data}
+    if args.json:
+        out(json.dumps(report, indent=2, sort_keys=True, default=str))
+        return 0
+    out(t(lang, "report_title") + " - v" + __version__)
+    out(t(lang, "report_unredacted" if args.unredacted else "report_redacted"))
+    out(_format_info(data))
+    return 0
+
+
+def build_parser():
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--lang", choices=LANGUAGES, default=argparse.SUPPRESS)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    p = argparse.ArgumentParser(prog="lmb", parents=[common],
+                                description="Linux Mobile Bridge: safe CLI for your own devices.")
+    p.add_argument("--version", action="version", version="lmb " + __version__)
+    sub = p.add_subparsers(dest="command")
+    sub.add_parser("doctor", parents=[common], help="check which tools are installed")
+    d = sub.add_parser("devices", parents=[common], help="list connected devices")
+    d.add_argument("--demo", action="store_true", help="show clearly labelled FAKE devices")
+    d.add_argument("--show-ids", action="store_true", help="do not mask device ids")
+    i = sub.add_parser("info", parents=[common], help="read-only information about a device")
+    i.add_argument("device")
+    i.add_argument("--show-ids", action="store_true", help="do not mask device ids")
+    r = sub.add_parser("report", parents=[common], help="shareable report (redacted by default)")
+    r.add_argument("device")
+    r.add_argument("--unredacted", action="store_true", help="include identifiers (do not share)")
+    return p
+
+
+def main(argv=None, runner=None, out=None, err=None, which=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    args.json = getattr(args, "json", False)
+    lang = getattr(args, "lang", None) or default_lang()
+    ctx = {
+        "lang": lang,
+        "runner": runner or Runner(),
+        "out": out or print,
+        "err": err or (lambda m: print(m, file=sys.stderr)),
+        "which": which or shutil.which,
+    }
+    handlers = {"doctor": cmd_doctor, "devices": cmd_devices, "info": cmd_info, "report": cmd_report}
+    if args.command not in handlers:
+        parser.print_help()
+        return 2
+    try:
+        return handlers[args.command](args, ctx)
+    except CliError as e:
+        ctx["err"](t(lang, e.key, **e.kw))
+        return e.code
+    except SafetyError as e:
+        ctx["err"](str(e))
+        return 2
+    except ToolMissing as e:
+        ctx["err"](t(lang, "tool_missing", tool=str(e)))
+        return 1
+    except RunnerError as e:
+        ctx["err"](t(lang, "command_failed", tool=str(e)))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
