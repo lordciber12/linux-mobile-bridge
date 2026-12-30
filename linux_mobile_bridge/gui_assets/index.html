@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>{{title_prefix}}Linux Mobile Bridge</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body data-demo="{{demo}}">
+<a class="skip" href="#main">{{gui_skip}}</a>
+{{demo_banner}}
+<header class="site-header">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 120 48" width="96" height="38" role="img" aria-label="{{gui_logo_label}}" xmlns="http://www.w3.org/2000/svg">
+      <rect class="logo-phone" x="3" y="6" width="20" height="36" rx="4" fill="none" stroke-width="3"/>
+      <line class="logo-phone" x1="10" y1="37" x2="16" y2="37" stroke-width="3" stroke-linecap="round"/>
+      <path class="logo-arch" d="M23 28 C 40 0, 72 0, 93 14" fill="none" stroke-width="3.5" stroke-linecap="round"/>
+      <rect class="logo-term" x="85" y="14" width="32" height="28" rx="4" fill="none" stroke-width="3"/>
+      <polyline class="logo-term" points="91,23 97,28 91,33" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <line class="logo-term" x1="100" y1="34" x2="109" y2="34" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <span class="brand-name">Linux Mobile Bridge</span>
+  </div>
+  <div class="lang" role="group" aria-label="{{gui_lang_label}}">
+    <a href="/?lang=en" lang="en" hreflang="en" aria-label="{{gui_lang_en}}" {{cur_en}}>EN</a>
+    <a href="/?lang=es" lang="es" hreflang="es" aria-label="{{gui_lang_es}}" {{cur_es}}>ES</a>
+  </div>
+  <nav aria-label="{{gui_nav_label}}">
+    <ul class="nav">
+      <li><a href="#devices" data-nav="devices">{{gui_nav_devices}}</a></li>
+      <li><a href="#detail" data-nav="detail">{{gui_nav_detail}}</a></li>
+      <li><a href="#files" data-nav="files">{{gui_nav_files}}</a></li>
+      <li><a href="#backups" data-nav="backups">{{gui_nav_backups}}</a></li>
+      <li><a href="#logs" data-nav="logs">{{gui_nav_logs}}</a></li>
+      <li><a href="#recovery" data-nav="recovery">{{gui_nav_recovery}}</a></li>
+      <li><a href="#doctor" data-nav="doctor">{{gui_nav_doctor}}</a></li>
+      <li><a href="#about" data-nav="about">{{gui_nav_about}}</a></li>
+    </ul>
+  </nav>
+</header>
+<div id="status" class="status" role="status" aria-live="polite" aria-label="{{gui_status_label}}"></div>
+<main id="main" tabindex="-1">
+<noscript><p class="note">{{gui_noscript}}</p></noscript>
+
+<section id="view-devices" class="view" data-view="devices" aria-labelledby="h-devices">
+  <h2 id="h-devices" tabindex="-1">{{gui_devices_title}}</h2>
+  <p>{{gui_devices_intro}}</p>
+  <p><button type="button" id="refresh-devices">{{gui_refresh}}</button></p>
+  <ul id="device-cards" class="cards"></ul>
+</section>
+
+<section id="view-detail" class="view" data-view="detail" aria-labelledby="h-detail" hidden>
+  <h2 id="h-detail" tabindex="-1">{{gui_detail_title}}</h2>
+  <p>{{gui_detail_intro}}</p>
+  <form id="form-detail" class="row">
+    <label for="sel-detail">{{gui_device}}</label>
+    <select id="sel-detail" class="devsel" required></select>
+    <button type="submit">{{gui_details}}</button>
+  </form>
+  <dl id="detail-out" class="facts"></dl>
+</section>
+
+<section id="view-files" class="view" data-view="files" aria-labelledby="h-files" hidden>
+  <h2 id="h-files" tabindex="-1">{{gui_files_title}}</h2>
+  <p>
+    <label for="sel-files">{{gui_device}}</label>
+    <select id="sel-files" class="devsel" required></select>
+  </p>
+  <p id="files-ios-note" class="note" hidden><span aria-hidden="true">&#9888;</span> {{gui_files_ios_note}}</p>
+  <form id="form-ls" class="row">
+    <label for="ls-path">{{gui_files_path}}</label>
+    <input id="ls-path" name="path" type="text" value="/sdcard" autocomplete="off" required>
+    <button type="submit">{{gui_files_list}}</button>
+  </form>
+  <pre id="files-out" class="out" tabindex="0" aria-label="{{gui_files_title}}"></pre>
+  <h3>{{gui_files_pull_title}}</h3>
+  <form id="form-pull" class="stack">
+    <label for="pull-remote">{{gui_files_remote}}</label>
+    <input id="pull-remote" type="text" autocomplete="off" required>
+    <label for="pull-local">{{gui_files_local_dir}}</label>
+    <input id="pull-local" type="text" autocomplete="off" required>
+    <div><button type="submit">{{gui_files_pull}}</button></div>
+  </form>
+  <fieldset id="push-box">
+    <legend>{{gui_files_push_title}}</legend>
+    <p class="warn"><span aria-hidden="true">&#9888;</span> {{gui_confirm_warn}}</p>
+    <form id="form-push" class="stack">
+      <label for="push-local">{{gui_files_local_file}}</label>
+      <input id="push-local" type="text" autocomplete="off" required>
+      <label for="push-remote">{{gui_files_remote_dest}}</label>
+      <input id="push-remote" type="text" autocomplete="off" required>
+      <label class="check"><input id="push-overwrite" type="checkbox"> {{gui_files_overwrite}}</label>
+      <label for="push-confirm">{{gui_confirm_label}}</label>
+      <input id="push-confirm" type="text" autocomplete="off" required>
+      <div><button type="submit">{{gui_files_push}}</button></div>
+    </form>
+  </fieldset>
+</section>
+
+<section id="view-backups" class="view" data-view="backups" aria-labelledby="h-backups" hidden>
+  <h2 id="h-backups" tabindex="-1">{{gui_backups_title}}</h2>
+  <h3>{{gui_backups_list_title}}</h3>
+  <ul id="backup-list" class="plain"></ul>
+  <h3>{{gui_backups_create_title}}</h3>
+  <p class="note">{{gui_backups_consent}}</p>
+  <form id="form-backup" class="stack">
+    <label for="sel-backup">{{gui_device}}</label>
+    <select id="sel-backup" class="devsel" required></select>
+    <label for="backup-folders">{{gui_backups_folders}}</label>
+    <input id="backup-folders" type="text" autocomplete="off" value="/sdcard/DCIM,/sdcard/Pictures,/sdcard/Download">
+    <label for="backup-confirm">{{gui_confirm_label}}</label>
+    <input id="backup-confirm" type="text" autocomplete="off" required>
+    <div><button type="submit">{{gui_backups_create}}</button></div>
+  </form>
+  <h3>{{gui_backups_verify_title}}</h3>
+  <form id="form-verify" class="row">
+    <label for="verify-path">{{gui_backups_path}}</label>
+    <input id="verify-path" type="text" autocomplete="off" required>
+    <button type="submit">{{gui_backups_verify}}</button>
+  </form>
+  <p><button type="button" id="btn-restore">{{gui_backups_restore}}</button></p>
+  <pre id="backups-out" class="out" tabindex="0" aria-label="{{gui_backups_title}}"></pre>
+</section>
+
+<section id="view-logs" class="view" data-view="logs" aria-labelledby="h-logs" hidden>
+  <h2 id="h-logs" tabindex="-1">{{gui_logs_title}}</h2>
+  <p>{{gui_logs_intro}}</p>
+  <form id="form-logs" class="stack">
+    <label for="sel-logs">{{gui_device}}</label>
+    <select id="sel-logs" class="devsel" required></select>
+    <label for="logs-max">{{gui_logs_max}}</label>
+    <input id="logs-max" type="number" min="1" max="100000" value="10000">
+    <label for="logs-seconds">{{gui_logs_seconds}}</label>
+    <input id="logs-seconds" type="number" min="1" max="600">
+    <label class="check"><input id="logs-redact" type="checkbox" checked> {{gui_logs_redact}}</label>
+    <div><button type="submit">{{gui_logs_save}}</button></div>
+  </form>
+  <pre id="logs-out" class="out" tabindex="0" aria-label="{{gui_logs_title}}"></pre>
+</section>
+
+<section id="view-recovery" class="view" data-view="recovery" aria-labelledby="h-recovery" hidden>
+  <h2 id="h-recovery" tabindex="-1">{{gui_recover_title}}</h2>
+  <p>
+    <button type="button" id="btn-recover">{{gui_recover_check}}</button>
+    <button type="button" id="btn-restart-adb">{{gui_recover_restart}}</button>
+  </p>
+  <pre id="recover-out" class="out" tabindex="0" aria-label="{{gui_recover_title}}"></pre>
+  <fieldset>
+    <legend>{{gui_recover_reboot_title}}</legend>
+    <p class="warn"><span aria-hidden="true">&#9888;</span> {{gui_confirm_warn}}</p>
+    <form id="form-reboot" class="stack">
+      <label for="sel-reboot">{{gui_device}}</label>
+      <select id="sel-reboot" class="devsel" required></select>
+      <label for="reboot-target">{{gui_recover_target}}</label>
+      <select id="reboot-target">
+        <option value="">{{gui_target_normal}}</option>
+        <option value="recovery">{{gui_target_recovery}}</option>
+        <option value="bootloader">{{gui_target_bootloader}}</option>
+      </select>
+      <label for="reboot-confirm">{{gui_confirm_label}}</label>
+      <input id="reboot-confirm" type="text" autocomplete="off" required>
+      <div><button type="submit">{{gui_recover_reboot}}</button></div>
+    </form>
+  </fieldset>
+</section>
+
+<section id="view-doctor" class="view" data-view="doctor" aria-labelledby="h-doctor" hidden>
+  <h2 id="h-doctor" tabindex="-1">{{gui_doctor_title}}</h2>
+  <p>{{gui_doctor_intro}}</p>
+  <p><button type="button" id="btn-doctor">{{gui_doctor_run}}</button></p>
+  <ul id="doctor-out" class="plain"></ul>
+  <pre id="doctor-hints" class="out" tabindex="0" aria-label="{{gui_install_hint}}" hidden></pre>
+</section>
+
+<section id="view-about" class="view" data-view="about" aria-labelledby="h-about" hidden>
+  <h2 id="h-about" tabindex="-1">{{gui_about_title}}</h2>
+  <p>{{gui_about_text}}</p>
+  <p>{{gui_version}}: {{version}}</p>
+  <h3>{{gui_limits_title}}</h3>
+  <ul>
+    <li>{{gui_limit_1}}</li>
+    <li>{{gui_limit_2}}</li>
+    <li>{{gui_limit_3}}</li>
+    <li>{{gui_limit_4}}</li>
+    <li>{{gui_limit_5}}</li>
+  </ul>
+</section>
+</main>
+<footer class="site-footer"><p>{{gui_footer}}</p></footer>
+</body>
+</html>

@@ -17,3 +17,6 @@ lmb = "linux_mobile_bridge.cli:main"
 
 [tool.setuptools]
 packages = ["linux_mobile_bridge"]
+
+[tool.setuptools.package-data]
+linux_mobile_bridge = ["gui_assets/*.html", "gui_assets/*.css", "gui_assets/*.js"]

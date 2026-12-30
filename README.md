@@ -9,7 +9,7 @@
 ### What it is
 `lmb` is a small, safe Linux command-line tool to inspect **your own** iPhone
 (via libimobiledevice) and Android (via ADB) devices. Python 3.9+, standard
-library only, no network access, no telemetry, no `shell=True`.
+library only, no outbound network access (the optional GUI only listens on 127.0.0.1), no telemetry, no `shell=True`.
 
 > **Status: early foundation (v0.1.0).** It was tested **only in a sandbox with
 > fake command outputs**. It has **NOT** been tried on any real iPhone or Android
@@ -34,6 +34,8 @@ lmb devices --json --show-ids
 lmb info <device>          # <device> = name, model, id or last 4 chars of the id
 lmb report <device>        # shareable report, redacted by default
 lmb --lang es devices      # Spanish (default follows $LANG)
+lmb gui --demo             # local web interface with FAKE devices (no hardware needed)
+lmb gui                    # local web interface for your real devices
 ```
 
 ### Implemented commands
@@ -49,6 +51,7 @@ lmb --lang es devices      # Spanish (default follows $LANG)
 | `lmb logs <device>` | Saves logs to a **new** local file (default `~/LinuxMobileBridge/logs/…`, mode 0600, never overwritten; `--out FILE`). Android: `adb logcat -d` dump, or `--seconds N` to stream; iOS: `idevicesyslog` for `--seconds N` (default 10). `--max-lines N` (default 10000) and `--seconds` stop the capture. `--redact` hides ids, IMEI, MAC, phone numbers and SSIDs. `--crash-reports [DIR]` (iOS) runs `idevicecrashreport -u <udid> <dir>` and never passes `-k`/`--keep` (refused by policy). Because that tool, as far as its documentation says, removes crash reports from the device after copying them by default, this one action prints that warning and needs the typed device confirmation. |
 | `lmb recover` | Detects `unauthorized`, `offline`, Android `recovery`, `fastboot`, iOS recovery and DFU, and prints a checklist for each (cable, trust prompt, unlock, restart `usbmuxd`/adb, udev: install your distribution's android-udev / platform-tools packages). `--restart-adb` runs `adb kill-server` then `adb start-server`. |
 | `lmb recover reboot <device> [--to recovery\|bootloader]` / `lmb recover exit-recovery` | `DEVICE_CHANGE`: the effect is described first, then the typed device name (or last 4 characters of the id) is required. `reboot` is Android only; `exit-recovery` asks an iPhone/iPad in recovery mode to restart normally (`irecovery -n`). No erase, wipe, factory reset, flash, sideload, restore, unlock, root, jailbreak or bypass code path exists. |
+| `lmb gui [--demo] [--no-browser]` | Local web interface (Devices, Device detail, Files, Backups, Logs, Recovery, Doctor, About/Limits; English/Spanish; dark theme; keyboard accessible). Standard-library `http.server` bound to `127.0.0.1` on a random free port; a random per-session token is required on every request (first load via `?token=`, then a `SameSite=Strict` `HttpOnly` cookie); the `Host` header must be `127.0.0.1:<port>` or `localhost:<port>`; POSTs also need a same-origin check; strict Content-Security-Policy and no external resources of any kind. Every action calls the same functions as the CLI (so `safety.py` and `runner.py` apply); device-changing actions (`files push`, `recover reboot`) and the backup consent need the device name or last 4 characters of its id typed in the page, and the server re-checks it with `safety.py`. Opens your default browser unless `--no-browser`. `--demo` uses the FAKE devices with a visible "DEMO DATA" banner; in demo mode write actions only check the confirmation and run nothing. Not in the GUI (CLI only): `recover exit-recovery`, `logs --crash-reports`, custom backup destination. The server can only stop with Ctrl+C in the terminal. |
 
 ### Safety model
 Every command is classified as `READ`, `LOCAL_WRITE`, `DEVICE_CHANGE` or `FORBIDDEN`.
@@ -58,8 +61,8 @@ Every command is classified as `READ`, `LOCAL_WRITE`, `DEVICE_CHANGE` or `FORBID
 * `DEVICE_CHANGE` actions need a typed confirmation equal to the device name or the last 4 characters of its id. A bare `--yes` is never enough. (`files push`, `recover reboot`, `recover exit-recovery` and `logs --crash-reports` are the only commands that change a device; `backup` only writes on this computer.)
 * Device ids are masked by default; reports are redacted by default.
 
-### Roadmap / Próximamente (NOT implemented)
-A web GUI is planned. **It does not exist yet.** File transfer, logs and recovery helpers are implemented above, but like everything here they have only been tested with fake command outputs and fake binaries, never with real hardware.
+### Status of the GUI / Roadmap
+Everything listed above is implemented, including the local web GUI. Like everything here it has only been tested with fake command outputs and fake binaries, never with real hardware. The GUI was additionally **never rendered in a real browser** by its author (no browser was available): HTML, CSS and JS are checked only by automated tests (security headers, labels, landmarks, palette contrast, element ids) and `node --check`. No screenshots are included.
 
 ### Tests
 ```bash
@@ -73,7 +76,7 @@ python3 -m unittest discover -s tests    # or: make test
 ### Qué es
 `lmb` es una herramienta de línea de comandos pequeña y segura para Linux que
 permite inspeccionar **tus propios** iPhone (con libimobiledevice) y Android
-(con ADB). Python 3.9+, solo biblioteca estándar, sin acceso a red, sin
+(con ADB). Python 3.9+, solo biblioteca estándar, sin acceso a red saliente (la GUI opcional solo escucha en 127.0.0.1), sin
 telemetría, sin `shell=True`.
 
 > **Estado: base inicial (v0.1.0).** Se probó **solo en un entorno aislado con
@@ -99,6 +102,8 @@ lmb devices --json --show-ids
 lmb info <dispositivo>     # nombre, modelo, id o últimos 4 caracteres del id
 lmb report <dispositivo>   # informe para compartir, con datos ocultos por defecto
 lmb --lang es devices      # español (por defecto sigue $LANG)
+lmb gui --demo             # interfaz web local con dispositivos FALSOS (sin hardware)
+lmb gui                    # interfaz web local para tus dispositivos reales
 ```
 
 ### Comandos implementados
@@ -114,6 +119,7 @@ lmb --lang es devices      # español (por defecto sigue $LANG)
 | `lmb logs <dispositivo>` | Guarda registros en un archivo local **nuevo** (por defecto `~/LinuxMobileBridge/logs/…`, permisos 0600, nunca se sobrescribe; `--out ARCHIVO`). Android: volcado con `adb logcat -d`, o `--seconds N` para seguir en directo; iOS: `idevicesyslog` durante `--seconds N` (por defecto 10). `--max-lines N` (por defecto 10000) y `--seconds` detienen la captura. `--redact` oculta ids, IMEI, MAC, teléfonos y SSID. `--crash-reports [DIR]` (iOS) ejecuta `idevicecrashreport -u <udid> <dir>` y nunca pasa `-k`/`--keep` (rechazado por política). Como esa herramienta, según su documentación, elimina por defecto los informes de fallos del dispositivo tras copiarlos, esta acción muestra el aviso y exige la confirmación escrita del dispositivo. |
 | `lmb recover` | Detecta `unauthorized`, `offline`, `recovery` de Android, `fastboot`, recuperación de iOS y DFU, e imprime una lista de pasos para cada caso (cable, aviso de confianza, desbloqueo, reiniciar `usbmuxd`/adb, udev: instala los paquetes android-udev / platform-tools de tu distribución). `--restart-adb` ejecuta `adb kill-server` y luego `adb start-server`. |
 | `lmb recover reboot <dispositivo> [--to recovery\|bootloader]` / `lmb recover exit-recovery` | `DEVICE_CHANGE`: primero se describe el efecto y luego se exige escribir el nombre del dispositivo (o los últimos 4 caracteres del id). `reboot` es solo para Android; `exit-recovery` pide a un iPhone/iPad en modo recuperación que reinicie con normalidad (`irecovery -n`). No existe ninguna vía de código para borrar, wipe, restablecer de fábrica, flashear, sideload, restaurar, desbloquear, root, jailbreak ni saltarse bloqueos. |
+| `lmb gui [--demo] [--no-browser]` | Interfaz web local (Dispositivos, Detalle, Archivos, Copias, Registros, Recuperación, Doctor, Acerca de/Límites; inglés/español; tema oscuro; accesible con teclado). Usa `http.server` de la biblioteca estándar en `127.0.0.1` y un puerto libre aleatorio; cada petición exige un token aleatorio de sesión (primera carga con `?token=`, luego cookie `SameSite=Strict` y `HttpOnly`); la cabecera `Host` debe ser `127.0.0.1:<puerto>` o `localhost:<puerto>`; los POST exigen además comprobación de mismo origen; Content-Security-Policy estricta y ningún recurso externo. Cada acción llama a las mismas funciones que la CLI (así que se aplican `safety.py` y `runner.py`); las acciones que modifican el dispositivo (`files push`, `recover reboot`) y el consentimiento de la copia exigen escribir en la página el nombre del dispositivo o los últimos 4 caracteres de su id, y el servidor lo vuelve a comprobar con `safety.py`. Abre tu navegador por defecto salvo con `--no-browser`. `--demo` usa los dispositivos FALSOS con un aviso visible "DEMO DATA"; en modo demo las acciones de escritura solo comprueban la confirmación y no ejecutan nada. Solo en la CLI (no en la GUI): `recover exit-recovery`, `logs --crash-reports`, destino de copia personalizado. El servidor solo se detiene con Ctrl+C en la terminal. |
 
 ### Modelo de seguridad
 Cada comando se clasifica como `READ`, `LOCAL_WRITE`, `DEVICE_CHANGE` o `FORBIDDEN`.
@@ -123,8 +129,8 @@ Cada comando se clasifica como `READ`, `LOCAL_WRITE`, `DEVICE_CHANGE` o `FORBIDD
 * Las acciones `DEVICE_CHANGE` exigen escribir el nombre del dispositivo o los últimos 4 caracteres de su id. Un simple `--yes` nunca basta. (`files push`, `recover reboot`, `recover exit-recovery` y `logs --crash-reports` son los únicos comandos que modifican un dispositivo; `backup` solo escribe en este equipo.)
 * Los ids se ocultan por defecto; los informes salen con datos ocultos por defecto.
 
-### Roadmap / Próximamente (NO implementado)
-Una interfaz web está prevista. **No existe todavía.** La transferencia de archivos, los registros y las ayudas de recuperación están implementados arriba, pero, como todo lo demás, solo se han probado con salidas y binarios simulados, nunca con hardware real.
+### Estado de la GUI / Hoja de ruta
+Todo lo listado arriba está implementado, incluida la interfaz web local. Como todo lo demás, solo se ha probado con salidas y binarios simulados, nunca con hardware real. Además, la GUI **nunca se ha visto en un navegador real** (no había ninguno disponible): HTML, CSS y JS solo se comprueban con pruebas automáticas (cabeceras de seguridad, etiquetas, regiones, contraste de la paleta, ids de elementos) y `node --check`. No se incluyen capturas de pantalla.
 
 ### Pruebas
 ```bash

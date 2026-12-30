@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `lmb gui [--demo] [--no-browser]`: local web interface (stdlib `http.server`, `127.0.0.1` only, random
+  port, per-session token on every request, Host and same-origin checks, strict CSP, no external
+  resources). Views: Devices, Device detail, Files, Backups, Logs, Recovery, Doctor, About/Limits;
+  English/Spanish (shared i18n catalogue), dark WCAG AA theme, keyboard navigation. Actions call the
+  same core functions as the CLI; device changes need the typed confirmation, re-checked server side
+  with `safety.py`. `--demo` shows FAKE devices with a "DEMO DATA" banner and never runs write actions.
+  `gui.py` is the only module allowed to import `http.server` (documented allowlist in the AST test;
+  outbound clients stay forbidden). Never rendered in a real browser by the author; no screenshots.
 - `lmb files ls|pull|push`: Android via `adb` (pull never overwrites local files; push is a
   `DEVICE_CHANGE` with typed confirmation and refuses an existing remote file without `--overwrite`).
   iOS is read-only and limited to the Media (AFC) area through `afcclient`, detected at runtime.
