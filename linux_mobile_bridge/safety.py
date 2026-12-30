@@ -54,6 +54,16 @@ def forbidden_reason(binary, args):
         for t in toks:
             if t == "--keep" or (re.fullmatch(r"-[A-Za-z]+", t) and "k" in t[1:]):
                 return "idevicecrashreport -k"
+    if name == "idevicebackup2":
+        # Only "backup" is ever run. Anything that restores, erases or changes the
+        # device or its backup settings is forbidden.
+        for t in toks:
+            if _normalise(t) in ("restore", "erase", "changepw", "encryption", "cloud"):
+                return "idevicebackup2 " + t
+    if name == "adb":
+        sub = toks[2:3] if toks[:1] == ["-s"] else toks[:1]
+        if sub and sub[0] in ("backup", "restore"):
+            return "adb " + sub[0]
     if name == "fastboot":
         for t in toks:
             n = _normalise(t)

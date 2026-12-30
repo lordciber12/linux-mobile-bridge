@@ -81,6 +81,26 @@ def _idevicename_ok(args):
     return args == [] or (len(args) == 2 and args[0] == "-u" and bool(_SAFE_ARG.match(args[1])))
 
 
+def _path_ok(value):
+    """Absolute path, not an option, no control characters."""
+    return (isinstance(value, str) and value.startswith("/") and len(value) > 1
+            and not any(ord(c) < 32 for c in value))
+
+
+def _adb_pull_ok(args):
+    """``adb [-s SERIAL] pull REMOTE LOCAL``: copies device files to this computer only."""
+    rest = _strip_serial(list(args))
+    return len(rest) == 3 and rest[0] == "pull" and _path_ok(rest[1]) and _path_ok(rest[2])
+
+
+def _idevicebackup2_ok(args):
+    """``idevicebackup2 [-u UDID] backup DIR``. restore/erase/etc. are FORBIDDEN in safety.py."""
+    args = list(args)
+    if len(args) == 4 and args[0] == "-u" and _SAFE_ARG.match(args[1]):
+        args = args[2:]
+    return len(args) == 2 and args[0] == "backup" and _path_ok(args[1])
+
+
 _CHECKS = {
     "adb": _adb_ok,
     "idevice_id": lambda a: list(a) == ["-l"],
@@ -89,12 +109,24 @@ _CHECKS = {
     "fastboot": lambda a: list(a) == ["devices"],
 }
 
+# Commands that only write on this computer. They are not READ, but they are
+# the only non-read commands the runner will execute.
+_LOCAL_WRITE_CHECKS = {
+    "adb": _adb_pull_ok,
+    "idevicebackup2": _idevicebackup2_ok,
+}
+
 # Known commands that only write on the computer, not on the device.
 _LOCAL_WRITE = {("adb", "pull"), ("idevicebackup2", "backup"), ("idevicecrashreport", None)}
 
 
 def is_allowlisted(binary, args):
     check = _CHECKS.get(os.path.basename(binary))
+    return bool(check and check([str(a) for a in args]))
+
+
+def is_local_write_allowlisted(binary, args):
+    check = _LOCAL_WRITE_CHECKS.get(os.path.basename(binary))
     return bool(check and check([str(a) for a in args]))
 
 
@@ -112,6 +144,18 @@ def classify(binary, args):
     return ActionClass.DEVICE_CHANGE
 
 
+def _is_pull(binary, args):
+    return os.path.basename(binary) == "adb" and is_local_write_allowlisted(binary, args)
+
+
+def _check_interactive(binary, args):
+    args = [str(a) for a in args]
+    safety.ensure_allowed(binary, args)
+    if not (os.path.basename(binary) == "idevicebackup2" and is_local_write_allowlisted(binary, args)):
+        raise NotAllowlisted("command not allowed interactively: %s %s" % (binary, " ".join(args)))
+    return args
+
+
 class Runner(object):
     """Runs allowlisted read-only commands with list args, a timeout and no shell."""
 
@@ -121,7 +165,7 @@ class Runner(object):
     def run(self, binary, args=(), timeout=None):
         args = [str(a) for a in args]
         safety.ensure_allowed(binary, args)
-        if not is_allowlisted(binary, args):
+        if not (is_allowlisted(binary, args) or _is_pull(binary, args)):
             raise NotAllowlisted("command not in read-only allowlist: %s %s" % (binary, " ".join(args)))
         try:
             proc = subprocess.run(
@@ -142,6 +186,17 @@ class Runner(object):
             proc.stderr.decode("utf-8", "replace"),
         )
 
+    def run_interactive(self, binary, args=()):
+        """Run an allowlisted local-write tool with the terminal's stdin/stdout/stderr
+        inherited, so the tool's own prompts (e.g. its backup password) reach the user
+        directly. This program never reads, stores or logs that input. No timeout."""
+        args = _check_interactive(binary, args)
+        try:
+            proc = subprocess.run([binary] + args, check=False)
+        except FileNotFoundError:
+            raise ToolMissing(binary)
+        return RunResult(proc.returncode, "", "")
+
 
 class FakeRunner(object):
     """Test double. ``responses`` maps (binary, tuple(args)) to a RunResult/str/Exception.
@@ -157,7 +212,7 @@ class FakeRunner(object):
     def run(self, binary, args=(), timeout=None):
         args = [str(a) for a in args]
         safety.ensure_allowed(binary, args)
-        if not is_allowlisted(binary, args):
+        if not (is_allowlisted(binary, args) or _is_pull(binary, args)):
             raise NotAllowlisted("command not in read-only allowlist: %s %s" % (binary, " ".join(args)))
         self.calls.append((binary, tuple(args)))
         resp = self.responses.get((binary, tuple(args)))
@@ -170,3 +225,14 @@ class FakeRunner(object):
         if isinstance(resp, str):
             resp = RunResult(0, resp, "")
         return resp
+
+    def run_interactive(self, binary, args=()):
+        """Same checks as Runner.run_interactive; records the call, reads no input."""
+        args = _check_interactive(binary, args)
+        self.calls.append((binary, tuple(args)))
+        resp = self.responses.get((binary, tuple(args)))
+        if resp is None:
+            raise ToolMissing(binary)
+        if isinstance(resp, Exception):
+            raise resp
+        return resp if isinstance(resp, RunResult) else RunResult(0, "", "")

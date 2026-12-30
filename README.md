@@ -43,17 +43,19 @@ lmb --lang es devices      # Spanish (default follows $LANG)
 | `lmb devices` | Lists Android and iOS devices. `--demo`, `--json`, `--show-ids`. |
 | `lmb info <device>` | Read-only facts (model, OS version, battery for Android, …). |
 | `lmb report <device>` | Same facts with serials, UDIDs, IMEI, MAC, phone numbers and SSIDs redacted. `--unredacted` disables this. |
+| `lmb backup create <device>` | Local backup after an explicit consent step (type the device name or the last 4 characters of its id, or `--yes-i-own-this-device --device-confirm <last4>`). Android: `adb pull` of `--folders` (default `/sdcard/DCIM,/sdcard/Pictures,/sdcard/Download`); app data is not backed up (`adb backup` is deprecated and app data needs root, so it is unsupported). iOS: `idevicebackup2 backup`, whose own password prompt is passed through to your terminal (never read, stored or logged by `lmb`). Default destination `~/LinuxMobileBridge/backups/<masked-id>-<timestamp>` (`--dest` to change); an existing directory is never overwritten; nothing is uploaded. Writes `consent.json` and `manifest.sha256`. |
+| `lmb backup list` / `verify <dir>` / `restore-plan [dir]` | List backups (`--dest` = root); recompute the SHA-256 manifest and report changed/missing/extra files (non-zero exit on mismatch); print manual restore steps and risks. `restore-plan` never runs anything: `lmb` has no restore feature. |
 
 ### Safety model
 Every command is classified as `READ`, `LOCAL_WRITE`, `DEVICE_CHANGE` or `FORBIDDEN`.
 
-* The only subprocess wrapper (`runner.py`) takes list arguments (never a shell), has a timeout, and runs only an allowlist of read-only commands.
+* The only subprocess wrapper (`runner.py`) takes list arguments (never a shell), has a timeout, and runs only an allowlist of read-only commands plus exactly `adb pull` and `idevicebackup2 backup` (they only write on this computer); `idevicebackup2 restore/erase`, `adb backup/restore` and anything that restores are FORBIDDEN.
 * `FORBIDDEN` is always refused with "refused by safety policy": erase/wipe/factory reset, flashing, fastboot flash/erase/oem unlock/flashing unlock, `adb sideload`, `idevicerestore`, firmware changes, root, jailbreak, FRP/activation/iCloud/Google-account bypass, passcode or backup-password cracking, MDM removal, disabling anti-theft, identifier spoofing, `idevicecrashreport -k`.
-* `DEVICE_CHANGE` actions need a typed confirmation equal to the device name or the last 4 characters of its id. A bare `--yes` is never enough. (No command in this version changes a device.)
+* `DEVICE_CHANGE` actions need a typed confirmation equal to the device name or the last 4 characters of its id. A bare `--yes` is never enough. (No command in this version changes a device; `backup` only writes on this computer.)
 * Device ids are masked by default; reports are redacted by default.
 
 ### Roadmap / Próximamente (NOT implemented)
-Backup, file transfer, logs, recovery helpers and a web GUI are planned. **None of them exist yet.**
+File transfer, logs, recovery helpers and a web GUI are planned. **None of them exist yet.**
 
 ### Tests
 ```bash
@@ -102,17 +104,19 @@ lmb --lang es devices      # español (por defecto sigue $LANG)
 | `lmb devices` | Lista dispositivos Android e iOS. `--demo`, `--json`, `--show-ids`. |
 | `lmb info <dispositivo>` | Datos de solo lectura (modelo, versión del SO, batería en Android, …). |
 | `lmb report <dispositivo>` | Los mismos datos con series, UDID, IMEI, MAC, teléfonos y SSID ocultos. `--unredacted` lo desactiva. |
+| `lmb backup create <dispositivo>` | Copia local tras un paso de consentimiento explícito (escribe el nombre del dispositivo o los últimos 4 caracteres de su id, o `--yes-i-own-this-device --device-confirm <últimos4>`). Android: `adb pull` de `--folders` (por defecto `/sdcard/DCIM,/sdcard/Pictures,/sdcard/Download`); los datos de las apps no se copian (`adb backup` está obsoleto y los datos de las apps requieren root, así que no se admite). iOS: `idevicebackup2 backup`, cuya propia petición de contraseña llega directamente a tu terminal (`lmb` nunca la lee, guarda ni registra). Destino por defecto `~/LinuxMobileBridge/backups/<id-oculto>-<fecha>` (`--dest` para cambiarlo); nunca se sobrescribe un directorio existente; nada se sube a ningún sitio. Escribe `consent.json` y `manifest.sha256`. |
+| `lmb backup list` / `verify <dir>` / `restore-plan [dir]` | Lista copias (`--dest` = raíz); recalcula el manifiesto SHA-256 e informa de archivos modificados/faltantes/sobrantes (código de salida distinto de cero si no coincide); muestra pasos manuales de restauración y sus riesgos. `restore-plan` no ejecuta nada: `lmb` no tiene función de restauración. |
 
 ### Modelo de seguridad
 Cada comando se clasifica como `READ`, `LOCAL_WRITE`, `DEVICE_CHANGE` o `FORBIDDEN`.
 
-* El único envoltorio de subprocesos (`runner.py`) usa listas de argumentos (nunca shell), tiene tiempo límite y solo ejecuta una lista permitida de comandos de solo lectura.
+* El único envoltorio de subprocesos (`runner.py`) usa listas de argumentos (nunca shell), tiene tiempo límite y solo ejecuta una lista permitida de comandos de solo lectura más exactamente `adb pull` e `idevicebackup2 backup` (solo escriben en este equipo); `idevicebackup2 restore/erase`, `adb backup/restore` y cualquier restauración son FORBIDDEN.
 * `FORBIDDEN` se rechaza siempre con "refused by safety policy": borrado/wipe/restablecimiento de fábrica, flasheo, `fastboot flash/erase/oem unlock/flashing unlock`, `adb sideload`, `idevicerestore`, cambios de firmware, root, jailbreak, saltarse FRP/activación/iCloud/cuenta de Google, descifrar códigos o contraseñas de copia, quitar MDM, desactivar antirrobo, falsear identificadores, `idevicecrashreport -k`.
-* Las acciones `DEVICE_CHANGE` exigen escribir el nombre del dispositivo o los últimos 4 caracteres de su id. Un simple `--yes` nunca basta. (Ningún comando de esta versión modifica un dispositivo.)
+* Las acciones `DEVICE_CHANGE` exigen escribir el nombre del dispositivo o los últimos 4 caracteres de su id. Un simple `--yes` nunca basta. (Ningún comando de esta versión modifica un dispositivo; `backup` solo escribe en este equipo.)
 * Los ids se ocultan por defecto; los informes salen con datos ocultos por defecto.
 
 ### Roadmap / Próximamente (NO implementado)
-Copias de seguridad, transferencia de archivos, registros, ayudas de recuperación e interfaz web están previstos. **Ninguno existe todavía.**
+Transferencia de archivos, registros, ayudas de recuperación e interfaz web están previstos. **Ninguno existe todavía.**
 
 ### Pruebas
 ```bash
