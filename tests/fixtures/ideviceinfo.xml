@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BuildVersion</key>
+	<string>20G75</string>
+	<key>CPUArchitecture</key>
+	<string>arm64</string>
+	<key>DeviceClass</key>
+	<string>iPhone</string>
+	<key>DeviceName</key>
+	<string>Maria's iPhone</string>
+	<key>HardwareModel</key>
+	<string>D16AP</string>
+	<key>PhoneNumber</key>
+	<string>+34 600 123 456</string>
+	<key>ProductType</key>
+	<string>iPhone11,8</string>
+	<key>ProductVersion</key>
+	<string>16.6</string>
+	<key>SerialNumber</key>
+	<string>F2LXYZ123ABC</string>
+	<key>UniqueDeviceID</key>
+	<string>00008030-001C195A3E88802E</string>
+	<key>WiFiAddress</key>
+	<string>a4:83:e7:12:34:56</string>
+</dict>
+</plist>
