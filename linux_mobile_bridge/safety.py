@@ -27,6 +27,8 @@ _FORBIDDEN_TOKENS = {
     "checkra1n", "palera1n", "frp", "bypass", "crack", "bruteforce",
     "unlockbootloader", "ideviceactivation", "activation", "icloud",
     "mdm", "spoof", "changepw",
+    # Deleting anything on a device is never offered.
+    "rm", "rmdir",
 }
 
 # Phrases matched against the normalised full command line.
@@ -54,6 +56,20 @@ def forbidden_reason(binary, args):
         for t in toks:
             if t == "--keep" or (re.fullmatch(r"-[A-Za-z]+", t) and "k" in t[1:]):
                 return "idevicecrashreport -k"
+    if name == "afcclient":
+        # Read-only Media (AFC) access: no writes/deletes and no app containers.
+        for t in toks:
+            if _normalise(t) in ("put", "rm", "mkdir", "ln", "mv", "rename", "truncate", "setfsize"):
+                return "afcclient " + t
+            if t in ("-a", "-c", "--documents", "--container", "--afc2") or t.startswith("--appid"):
+                return "afcclient " + t
+    if name == "irecovery":
+        # Only "-q" (query) and "-n" (leave recovery mode) are ever used. Sending files,
+        # commands, shells or exploits to the bootloader is refused.
+        for t in toks:
+            if t in ("-f", "-c", "-e", "-k", "-s", "-v") or t.startswith(("--file", "--exec", "--shell",
+                                                                         "--exploit", "--payload")):
+                return "irecovery " + t
     if name == "idevicebackup2":
         # Only "backup" is ever run. Anything that restores, erases or changes the
         # device or its backup settings is forbidden.
