@@ -1,4 +1,4 @@
-"""Command line interface: doctor, devices, info, report, backup, files, logs, recover."""
+"""Command line interface: doctor, devices, info, report, backup, files, logs, recover, gui."""
 
 import argparse
 import json
@@ -276,6 +276,11 @@ def cmd_backup(args, ctx):
     return 2
 
 
+def cmd_gui(args, ctx):
+    from . import gui   # the only module that listens on a socket
+    return gui.run(args, ctx)
+
+
 def _positive(text):
     value = int(text)
     if value < 1:
@@ -358,6 +363,9 @@ def build_parser():
     _add_confirm(rb)
     rx = rsub.add_parser("exit-recovery", parents=[common], help="iOS: leave recovery mode (asks for confirmation)")
     _add_confirm(rx)
+    g = sub.add_parser("gui", parents=[common], help="local web interface (127.0.0.1 only)")
+    g.add_argument("--demo", action="store_true", help="use clearly labelled FAKE devices")
+    g.add_argument("--no-browser", action="store_true", help="only print the address, do not open a browser")
     return p
 
 
@@ -377,7 +385,8 @@ def main(argv=None, runner=None, out=None, err=None, which=None, input_fn=None):
         "files_parser": getattr(args, "files_parser", None),
     }
     handlers = {"doctor": cmd_doctor, "devices": cmd_devices, "info": cmd_info, "report": cmd_report,
-                "backup": cmd_backup, "files": cmd_files, "logs": cmd_logs, "recover": cmd_recover}
+                "backup": cmd_backup, "files": cmd_files, "logs": cmd_logs, "recover": cmd_recover,
+                "gui": cmd_gui}
     if args.command not in handlers:
         parser.print_help()
         return 2
