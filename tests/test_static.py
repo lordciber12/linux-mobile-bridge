@@ -10,6 +10,22 @@ PKG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 NETWORK = {"socket", "ssl", "urllib", "urllib2", "http", "httplib", "requests", "ftplib",
            "smtplib", "telnetlib", "xmlrpc", "asyncio", "websocket", "websockets", "aiohttp",
            "poplib", "imaplib", "socketserver", "webbrowser"}
+# Documented allowlist: ONLY gui.py (the local web interface) may import these, and only these
+# exact modules: http.server (it listens on 127.0.0.1, it never connects out), http.cookies,
+# urllib.parse (string parsing only) and webbrowser (opens the user's browser at the local URL).
+# Outbound clients (http.client, urllib.request, socket, requests...) stay forbidden everywhere.
+NETWORK_ALLOWLIST = {"gui.py": {"http.server", "http.cookies", "urllib.parse", "webbrowser"}}
+OUTBOUND_CALLS = {"urlopen", "create_connection", "connect", "connect_ex", "HTTPConnection",
+                  "HTTPSConnection", "getaddrinfo", "gethostbyname", "urlretrieve"}
+
+
+def imported_modules(node):
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    if isinstance(node, ast.ImportFrom) and node.level == 0:
+        base = node.module or ""
+        return [base] + [base + "." + a.name for a in node.names]
+    return []
 
 
 def fields(text):
@@ -35,14 +51,20 @@ class StaticTests(unittest.TestCase):
 
     def test_no_network_imports(self):
         for name, tree in sources():
+            allowed = NETWORK_ALLOWLIST.get(name, set())
             for node in ast.walk(tree):
-                mods = []
-                if isinstance(node, ast.Import):
-                    mods = [a.name for a in node.names]
-                elif isinstance(node, ast.ImportFrom) and node.level == 0:
-                    mods = [node.module or ""]
-                for m in mods:
-                    self.assertNotIn(m.split(".")[0], NETWORK, name)
+                for m in imported_modules(node):
+                    if m.split(".")[0] in NETWORK:
+                        self.assertIn(m, allowed, "%s imports %s" % (name, m))
+                if isinstance(node, ast.Attribute):
+                    self.assertNotIn(node.attr, OUTBOUND_CALLS, name)
+                if isinstance(node, ast.Name):
+                    self.assertNotIn(node.id, OUTBOUND_CALLS, name)
+
+    def test_network_allowlist_is_gui_only(self):
+        self.assertEqual(set(NETWORK_ALLOWLIST), {"gui.py"})
+        for m in NETWORK_ALLOWLIST["gui.py"]:
+            self.assertNotIn(m, ("http.client", "urllib.request", "socket", "ssl"))
 
     def test_subprocess_only_in_runner(self):
         for name, tree in sources():
