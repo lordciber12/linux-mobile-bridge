@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Part 3b (docs and assets): bilingual README (English/Spanish) with download, install, quick start, "what works / what does not", honest limitations, comparison with existing tools and safety model; original SVG branding in `assets/` (logo, banner, social preview; validated as XML, not rendered); `docs/` (LIMITATIONS, LIMITACIONES, SAFETY, PRIOR_ART, ARCHITECTURE, UDEV_AND_PERMISSIONS); CONTRIBUTING.md and SECURITY.md; inactive CI example in `ci/github-workflows/tests.yml.example`; `tests/test_docs.py` (SVG XML validity, no placeholder or funding text, README links and commands match the real CLI). No code changes.
+
 - `lmb gui [--demo] [--no-browser]`: local web interface (stdlib `http.server`, `127.0.0.1` only, random
   port, per-session token on every request, Host and same-origin checks, strict CSP, no external
   resources). Views: Devices, Device detail, Files, Backups, Logs, Recovery, Doctor, About/Limits;
